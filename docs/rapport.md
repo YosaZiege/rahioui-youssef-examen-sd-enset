@@ -17,80 +17,228 @@ _Insérer les captures du build Maven et d’Axon Server._
 
 ## Q2 — Architecture technique et diagramme de classes
 
+### Architecture technique
+
 ```mermaid
 flowchart LR
-    UI[Interface React] --> GW[Gateway réactif]
-    GW --> B[Beneficiary Service]
-    GW --> V[Transfer Service]
-    GW --> CHAT[Chat Bot Service]
-    CHAT -->|MCP : lecture bénéficiaires| B
-    CHAT -->|MCP : lecture virements| V
-    B -->|publication événements| AX[Axon Server / Event Store]
-    V -->|publication événements| AX
-    AX -->|flux d'événements| B
-    AX -->|flux d'événements| V
-    B --> BH[(H2 bénéficiaires)]
-    V --> VH[(H2 virements)]
-    B -. enregistrement .-> EU[Eureka]
-    V -. enregistrement .-> EU
-    CHAT -. enregistrement .-> EU
-    GW -. découverte .-> EU
-    CFG[Config Service] -. configuration .-> GW
+    UI["Interface React<br/>À intégrer"]:::pending
+    CHAT["Chat Bot Service<br/>À valider de bout en bout"]:::pending
+    GW["Spring Cloud Gateway<br/>8080"]:::technical
+    CFG["Config Server<br/>8888"]:::technical
+    EU["Eureka Server<br/>8761"]:::technical
+    AX["Axon Server<br/>Stockage et diffusion des événements"]:::event
+
+    subgraph WRITE["Écriture : Command Side"]
+        BC["CreateBeneficiary"]:::write --> BA["BeneficiaryAggregate<br/>Validation du RIB"]:::write
+        TC["CreateTransfer<br/>ChangeTransferStatus"]:::write --> TA["TransferAggregate<br/>Montant, solde et état"]:::write
+    end
+
+    subgraph READ["Lecture : Query Side"]
+        BP["BeneficiaryProjection"]:::read --> BH[("H2 bénéficiaires<br/>BeneficiaryView")]:::read
+        TP["TransferProjection"]:::read --> TH[("H2 virements<br/>TransferView")]:::read
+        BQ["BeneficiaryQueryController"]:::read --> BH
+        TQ["TransferQueryController"]:::read --> TH
+    end
+
+    subgraph MCP["Outils MCP testés"]
+        BM["getBeneficiary"]:::mcp
+        TM["getTransferStatus"]:::mcp
+    end
+
+    UI -. REST .-> GW
+    GW -. Conversation .-> CHAT
+    CHAT -. MCP HTTP/SSE .-> BM
+    CHAT -. MCP HTTP/SSE .-> TM
+    GW -->|Charge les routes| CFG
+    GW -->|Résout les services| EU
+    GW -->|POST bénéficiaires| BC
+    GW -->|POST virements et statut| TC
+    GW -->|GET bénéficiaires| BQ
+    GW -->|GET virements| TQ
+    BA -->|BeneficiaryCreated| AX
+    TA -->|TransferCreated et TransferStatusChanged| AX
+    AX -->|Flux asynchrone| BP
+    AX -->|Flux asynchrone| TP
+    BM -->|Lecture seule| BH
+    TM -->|Lecture seule| TH
+
+    classDef write fill:#fff1dc,stroke:#c27820,color:#78350f
+    classDef read fill:#e0efff,stroke:#3978bd,color:#1e3a5f
+    classDef event fill:#f0e6ff,stroke:#8055bb,color:#4c1d95
+    classDef mcp fill:#e2f5e9,stroke:#438b62,color:#14532d
+    classDef technical fill:#f1f5f9,stroke:#64748b,color:#1e293b
+    classDef pending fill:#f8fafc,stroke:#64748b,color:#334155,stroke-dasharray:5 5
 ```
 
-Dans les deux services métier, la partie commande vérifie les règles sur un agrégat et publie un événement si elles sont respectées. Axon Server conserve les événements comme source de vérité. Les projecteurs traitent le flux et alimentent deux modèles de lecture H2 distincts. Une lecture peut donc ne pas refléter immédiatement une commande acceptée. Les outils MCP manipulent exclusivement les projections.
+*Figure 1. Architecture technique du POC bancaire distribué : CQRS, Event Sourcing et MCP.*
+
+L’orange désigne l’écriture, le bleu la lecture, le violet le stockage et la diffusion des événements, le vert les outils MCP testés et le gris les services techniques. Les pointillés signalent le parcours cible avec React et le chatbot. Les tests décrits en Q5 portent sur les outils MCP ; la conversation de bout en bout reste à valider.
+
+Le POC comporte deux microservices métier : `beneficiary-service` et `transfer-service`. Spring Cloud Gateway charge ses routes auprès de Config Server et utilise Eureka pour résoudre les destinations `lb://beneficiary-service` et `lb://transfer-service`.
+
+Les requêtes POST transmettent des commandes aux agrégats. Ceux-ci vérifient les règles métier avant d’émettre des événements. Axon Server conserve ces événements et les projections les traitent de manière asynchrone pour alimenter la base H2 de chaque service. Les contrôleurs GET et les outils `getBeneficiary` et `getTransferStatus` consultent les modèles de lecture via les repositories de leur service. La passerelle et le chatbot n’accèdent pas directement aux bases.
+
+### Diagramme de classes global
 
 ```mermaid
 classDiagram
-    class BeneficiaryAggregate {
-        UUID id
-        String lastName
-        String firstName
-        String rib
-        PersonType personType
+    direction LR
+    namespace Beneficiaires {
+        class BeneficiaryAggregate {
+            <<Aggregate>>
+            -UUID id
+            -String lastName
+            -String firstName
+            -String rib
+            -PersonType personType
+            -isRibValid(String rib) boolean
+        }
+        class CreateBeneficiary {
+            <<Command>>
+            UUID id
+            String lastName
+            String firstName
+            String rib
+            PersonType personType
+        }
+        class BeneficiaryCreated {
+            <<Event>>
+            UUID id
+            String lastName
+            String firstName
+            String rib
+            PersonType personType
+        }
+        class BeneficiaryProjection {
+            <<EventHandler>>
+            ~on(BeneficiaryCreated event) void
+        }
+        class BeneficiaryView {
+            <<Entity>>
+            -UUID id
+            -String lastName
+            -String firstName
+            -String rib
+            -PersonType personType
+        }
+        class PersonType {
+            <<enumeration>>
+            PHYSIQUE
+            MORALE
+        }
     }
-    class TransferAggregate {
-        UUID id
-        UUID beneficiaryId
-        String sourceRib
-        BigDecimal amount
-        String description
-        Instant createdAt
-        TransferType type
-        TransferStatus status
+
+    namespace Virements {
+        class TransferAggregate {
+            <<Aggregate>>
+            -UUID id
+            -UUID beneficiaryId
+            -String sourceRib
+            -BigDecimal amount
+            -String description
+            -Instant createdAt
+            -TransferType type
+            -TransferStatus status
+            -hasSufficientBalance(String rib, BigDecimal amountToDebit) boolean
+            ~handle(ChangeTransferStatus cmd) void
+        }
+        class CreateTransfer {
+            <<Command>>
+            UUID id
+            UUID beneficiaryId
+            String sourceRib
+            BigDecimal amount
+            String description
+            Instant createdAt
+            TransferType type
+        }
+        class ChangeTransferStatus {
+            <<Command>>
+            UUID id
+            TransferStatus status
+        }
+        class TransferCreated {
+            <<Event>>
+            UUID id
+            UUID beneficiaryId
+            String sourceRib
+            BigDecimal amount
+            String description
+            Instant createdAt
+            TransferType type
+            TransferStatus status
+        }
+        class TransferStatusChanged {
+            <<Event>>
+            UUID id
+            TransferStatus status
+        }
+        class TransferProjection {
+            <<EventHandler>>
+            ~on(TransferCreated event) void
+            ~on(TransferStatusChanged event) void
+        }
+        class TransferView {
+            <<Entity>>
+            -UUID id
+            -UUID beneficiaryId
+            -String sourceRib
+            -BigDecimal amount
+            -String description
+            -Instant createdAt
+            -TransferType type
+            -TransferStatus status
+            ~setStatus(TransferStatus status) void
+        }
+        class TransferType {
+            <<enumeration>>
+            NORMAL
+            INSTANTANE
+        }
+        class TransferStatus {
+            <<enumeration>>
+            PENDING
+            EXECUTED
+            REJECTED
+            CANCELED
+            ~canMoveTo(TransferStatus target) boolean
+        }
     }
-    class PersonType {
-        <<enumeration>>
-        PHYSIQUE
-        MORALE
-    }
-    class TransferType {
-        <<enumeration>>
-        NORMAL
-        INSTANTANE
-    }
-    class TransferStatus {
-        <<enumeration>>
-        PENDING
-        EXECUTED
-        REJECTED
-        CANCELED
-    }
-    BeneficiaryAggregate --> PersonType
-    TransferAggregate --> TransferType
-    TransferAggregate --> TransferStatus
-    BeneficiaryAggregate "1" <-- "0..*" TransferAggregate : beneficiaryId
+
+    CreateBeneficiary ..> BeneficiaryAggregate : commande
     BeneficiaryAggregate ..> BeneficiaryCreated : émet
+    BeneficiaryCreated ..> BeneficiaryProjection : traité par
+    BeneficiaryProjection --> BeneficiaryView : alimente
+    BeneficiaryAggregate ..> PersonType : utilise
+
+    CreateTransfer ..> TransferAggregate : commande
+    ChangeTransferStatus ..> TransferAggregate : commande
     TransferAggregate ..> TransferCreated : émet
     TransferAggregate ..> TransferStatusChanged : émet
-    BeneficiaryProjection ..> BeneficiaryCreated : écoute
-    BeneficiaryProjection --> BeneficiaryView : met à jour
-    TransferProjection ..> TransferCreated : écoute
-    TransferProjection ..> TransferStatusChanged : écoute
-    TransferProjection --> TransferView : met à jour
+    TransferCreated ..> TransferProjection : traité par
+    TransferStatusChanged ..> TransferProjection : traité par
+    TransferProjection --> TransferView : alimente
+    TransferAggregate ..> TransferType : utilise
+    TransferAggregate ..> TransferStatus : utilise
+    TransferAggregate "0..*" --> "1" BeneficiaryAggregate : référence logique beneficiaryId
 ```
 
-La relation entre virement et bénéficiaire est une référence logique par identifiant, pas une clé étrangère entre bases. Les diagrammes représentent l’architecture cible du POC.
+*Figure 2. Diagramme de classes des domaines bénéficiaires et virements.*
+
+| Stéréotype | Rôle |
+|---|---|
+| `Aggregate` | Valide les règles métier et maintient l’état à partir des événements. |
+| `Command` | Porte une demande de modification. |
+| `Event` | Décrit un changement métier accepté. |
+| `EventHandler` | Traite les événements pour alimenter le modèle de lecture. |
+| `Entity` | Modèle de lecture persisté dans H2. |
+| `enumeration` | Définit les valeurs autorisées pour un type métier. |
+
+Chaque domaine possède son propre agrégat, ses commandes, ses événements et son modèle de lecture. Le diagramme omet les getters, les constructeurs techniques et les repositories. Un bénéficiaire peut être référencé par zéro ou plusieurs virements. Chaque virement porte un `beneficiaryId` de type `UUID`. Cet identifiant relie les deux domaines sans clé étrangère entre leurs bases. Le service des virements ne vérifie pas l’existence du bénéficiaire dans cette version du POC.
+
+### Cohérence éventuelle
+
+Un POST qui renvoie `202 Accepted` ne garantit pas que le modèle de lecture soit déjà à jour. Avant que la projection ait traité l’événement, un GET peut encore renvoyer l’ancienne valeur ou, après une création, un `404`. Le test de la Q3 illustre ce délai : le premier GET a renvoyé `404`, puis le bénéficiaire est devenu accessible avec un `200 OK`.
 
 ## Q3 — Gestion des bénéficiaires
 
@@ -128,7 +276,11 @@ Chaque service métier expose un serveur MCP Spring AI via HTTP/SSE sur son port
 
 Le script `scripts/check-mcp.py` initialise une session MCP puis exécute `tools/list` et `tools/call`. Les appels ont retourné le bénéficiaire de test sans RIB et le statut `EXECUTED` du virement de test.
 
-_Insérer la capture des appels MCP. Compléter avec le test conversationnel du chatbot._
+Le chatbot utilise les deux serveurs MCP et expose `POST /api/chat` via Gateway. En mode `mcp-demo`, un traitement local repère le type de question et l’UUID, puis invoque l’outil correspondant. En mode `openai`, le modèle sélectionne un outil parmi les deux autorisés. La clé est fournie par variable d’environnement.
+
+La question « Quel est le statut du virement … ? » envoyée via Gateway a retourné `HTTP 200` et `État du virement : EXECUTED.` en mode `mcp-demo`.
+
+_Insérer les captures des appels MCP et de la réponse du chatbot._
 
 ## Q6 — Services techniques
 

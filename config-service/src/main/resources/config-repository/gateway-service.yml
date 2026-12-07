@@ -12,3 +12,8 @@ spring:
           predicates:
             - Path=/api/transfers,/api/transfers/**
             - Method=GET,POST
+        - id: chat
+          uri: lb://chat-bot-service
+          predicates:
+            - Path=/api/chat
+            - Method=POST

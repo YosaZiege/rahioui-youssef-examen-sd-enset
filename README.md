@@ -86,3 +86,30 @@ transfer=$(curl -fsS http://localhost:8082/api/transfers | jq -er 'first(.[] | s
 python3 scripts/check-mcp.py http://localhost:8081 getBeneficiary "$beneficiary"
 python3 scripts/check-mcp.py http://localhost:8082 getTransferStatus "$transfer"
 ```
+
+## Chatbot (Q5) — terminal dédié
+
+```bash
+EUREKA_INSTANCE_IP_ADDRESS=127.0.0.1 java -jar chat-bot-service/target/chat-bot-service-0.0.1-SNAPSHOT.jar
+```
+
+```bash
+transfer=$(curl -fsS http://localhost:8080/api/transfers | jq -er 'first(.[] | select(.status == "EXECUTED")) | .id')
+jq -nc --arg id "$transfer" '{message: ("Quel est le statut du virement " + $id + " ?")}' \
+  | curl -fsS http://localhost:8080/api/chat -H 'Content-Type: application/json' -d @- | jq
+```
+
+## Chatbot avec OpenAI — test local sur le port 8183
+
+```bash
+read -rs OPENAI_API_KEY  # Coller la nouvelle clé et appuyer sur Entrée (saisie masquée).
+OPENAI_API_KEY="$OPENAI_API_KEY" AI_CHAT_MODEL=openai EUREKA_ENABLED=false \
+  java -jar chat-bot-service/target/chat-bot-service-0.0.1-SNAPSHOT.jar --server.port=8183
+unset OPENAI_API_KEY
+```
+
+```bash
+transfer=$(curl -fsS http://localhost:8080/api/transfers | jq -er 'first(.[] | select(.status == "EXECUTED")) | .id')
+jq -nc --arg id "$transfer" '{message: ("Quel est le statut du virement " + $id + " ?")}' \
+  | curl -fsS http://localhost:8183/api/chat -H 'Content-Type: application/json' -d @- | jq
+```
