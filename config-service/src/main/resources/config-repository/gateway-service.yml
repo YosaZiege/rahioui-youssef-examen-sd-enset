@@ -1,0 +1,14 @@
+spring:
+  cloud:
+    gateway:
+      routes:
+        - id: beneficiaries
+          uri: lb://beneficiary-service
+          predicates:
+            - Path=/api/beneficiaries,/api/beneficiaries/**
+            - Method=GET,POST
+        - id: transfers
+          uri: lb://transfer-service
+          predicates:
+            - Path=/api/transfers,/api/transfers/**
+            - Method=GET,POST

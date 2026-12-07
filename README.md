@@ -9,6 +9,16 @@ docker compose up -d axonserver
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://localhost:8024/actuator/health
 ```
 
+## Config et Eureka — un terminal par service
+
+```bash
+java -jar config-service/target/config-service-0.0.1-SNAPSHOT.jar
+```
+
+```bash
+java -jar discovery-service/target/discovery-service-0.0.1-SNAPSHOT.jar
+```
+
 ## Terminal 1 — Bénéficiaires
 
 ```bash
@@ -48,4 +58,22 @@ curl -i "$transfers/$id"  # 200 EXECUTED
 curl -i "$transfers/$id/status" -H 'Content-Type: application/json' -d '{"status":"CANCELED"}'  # 409
 create_transfer 000000000000000000000010 100     # 400 : minimum strict
 create_transfer 000000000000000000000011 100.01  # 422 : solde insuffisant
+```
+
+## Gateway — terminal dédié
+
+```bash
+java -jar gateway-service/target/gateway-service-0.0.1-SNAPSHOT.jar
+```
+
+## Tests HTTP (Q6)
+
+```bash
+curl -fsS http://localhost:8888/gateway-service/default | jq
+curl -fsS -H 'Accept: application/json' http://localhost:8761/eureka/apps \
+  | jq '.applications.application[] | {name, status: .instance[0].status}'
+curl -i http://localhost:8080/api/beneficiaries
+curl -i http://localhost:8080/api/transfers
+curl -i http://localhost:8080/api/beneficiaries -H 'Content-Type: application/json' \
+  -d '{"lastName":"Test","firstName":"Gateway","rib":"12345","personType":"PHYSIQUE"}'
 ```

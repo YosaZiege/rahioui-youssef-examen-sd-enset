@@ -128,7 +128,11 @@ _À compléter : outils disponibles, lecture des projections, traces de découve
 
 ## Q6 — Services techniques
 
-_À compléter : captures des routes Gateway, de la découverte Eureka et de la configuration effectivement chargée._
+Config Server (`8888`) sert les routes depuis `config-repository/gateway-service.yml`. Au démarrage, la passerelle réactive (`8080`) récupère cette configuration et consulte Eureka (`8761`) pour résoudre les destinations `lb://beneficiary-service` et `lb://transfer-service`. Les adresses des services métier ne sont pas inscrites dans les routes.
+
+Le registre Eureka affiche les deux services à l’état `UP`. Les deux GET envoyés au port `8080` retournent `200`, avec notamment un virement `EXECUTED` dans la liste. Un POST de bénéficiaire envoyé via la passerelle avec un RIB invalide retourne le `400` du service métier.
+
+_Insérer la capture du registre Eureka, de la configuration servie et des réponses via le port `8080`._
 
 ## Q7 — Interface web
 
