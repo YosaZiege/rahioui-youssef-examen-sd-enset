@@ -136,3 +136,10 @@ docker compose up -d --build --wait --wait-timeout 140
 docker compose ps
 curl -fsS http://localhost:8088/api/beneficiaries | jq
 ```
+
+## Test de bout en bout (Docker Compose, mode `mcp-demo`)
+
+```bash
+# Crée un bénéficiaire et un virement fictifs à chaque exécution.
+bash scripts/smoke-test.sh http://localhost:8088
+```
