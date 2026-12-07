@@ -26,4 +26,25 @@ Interface Axon Server : <http://localhost:8024>. Les applications locales utilis
 | `gateway-service` | Passerelle HTTP réactive | `8080` |
 | `config-service` | Configuration centralisée | `8888` |
 
-Voir le [rapport](docs/rapport.md) pour les diagrammes et le suivi des tests.
+## Tester les bénéficiaires (Q3)
+
+Avec Axon Server démarré, compiler et lancer le service :
+
+```bash
+mvn -B -ntp -pl beneficiary-service -am verify
+java -jar beneficiary-service/target/beneficiary-service-0.0.1-SNAPSHOT.jar
+```
+
+Dans un autre terminal :
+
+```bash
+base=http://localhost:8081/api/beneficiaries
+curl -i -H 'Content-Type: application/json' \
+  -d '{"lastName":"Test","firstName":"Sara","rib":"000000000000000000000001","personType":"PHYSIQUE"}' "$base"
+# Remplacer ID par l'identifiant renvoyé. Réessayer brièvement si le GET répond 404.
+curl -i "$base/ID"
+curl -i -H 'Content-Type: application/json' \
+  -d '{"lastName":"Test","firstName":"Rejected","rib":"12345","personType":"PHYSIQUE"}' "$base"
+```
+
+Résultats attendus : `202` à la création, `200` une fois la projection disponible, et `400` pour le RIB invalide. Voir le [rapport](docs/rapport.md) pour les diagrammes et les résultats observés.

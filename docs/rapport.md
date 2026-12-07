@@ -94,7 +94,16 @@ La relation entre virement et bénéficiaire est une référence logique par ide
 
 ## Q3 — Gestion des bénéficiaires
 
-_À compléter : commande, événement, validation simulée du RIB, preuves de création et de rejet._
+`POST /api/beneficiaries` transmet la commande `CreateBeneficiary` à l’agrégat par le `CommandGateway`. La méthode privée `isRibValid` simule le service REST de contrôle du RIB : elle accepte exactement 24 chiffres et refuse une valeur composée uniquement de zéros. Cette vérification de test ne confirme ni l’existence du compte ni la validité d’une clé bancaire. En cas d’acceptation, l’agrégat émet `BeneficiaryCreated` et reconstruit son état à partir de cet événement. Le projecteur `beneficiary-projection` lit le flux Axon et enregistre `BeneficiaryView` dans H2. Les endpoints GET lisent uniquement ce modèle de lecture.
+
+| Scénario | Résultat observé |
+|---|---|
+| Création avec le RIB fictif `000000000000000000000001` | HTTP `202 Accepted`, avec un identifiant et un en-tête `Location`. |
+| Lecture du bénéficiaire par identifiant | Premier GET à `404` juste après le POST, puis `200 OK` avec le bénéficiaire : le délai de projection est visible. |
+| Création avec le RIB `12345` | HTTP `400 Bad Request` ; l’entrée rejetée n’apparaît pas dans la liste. |
+| Tests unitaires Axon | 3 réussis : événement attendu pour le RIB valide ; aucun événement pour le RIB court ou composé uniquement de zéros. |
+
+_Insérer les captures des réponses HTTP 202, 200 et 400 et du résultat Maven._
 
 ## Q4 — Gestion des virements
 
