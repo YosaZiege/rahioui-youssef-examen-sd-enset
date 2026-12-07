@@ -292,7 +292,11 @@ _Insérer la capture du registre Eureka, de la configuration servie et des répo
 
 ## Q7 — Interface web
 
-_À compléter : parcours de test et captures de l’interface connectée à la passerelle._
+L’interface React réunit les bénéficiaires, les virements et l’assistant sur une seule page. Les appels `/api` passent par la passerelle ; en local, Vite les redirige vers le port `8080`. Après une création ou un changement d’état, l’interface attend brièvement la mise à jour de la projection avant de rafraîchir la liste.
+
+Test dans Chromium : création d’un bénéficiaire, création d’un virement de `105 DH`, affichage de `PENDING`, exécution du virement, puis confirmation de l’état `EXECUTED` par l’assistant.
+
+_Insérer une capture de la page avec le virement exécuté et la réponse de l’assistant._
 
 ## Q8 — DevOps
 

@@ -113,3 +113,15 @@ transfer=$(curl -fsS http://localhost:8080/api/transfers | jq -er 'first(.[] | s
 jq -nc --arg id "$transfer" '{message: ("Quel est le statut du virement " + $id + " ?")}' \
   | curl -fsS http://localhost:8183/api/chat -H 'Content-Type: application/json' -d @- | jq
 ```
+
+## Interface React (Q7) — terminal dédié
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+```bash
+curl -fsS http://localhost:5173/api/beneficiaries | jq
+npm --prefix frontend run build
+```
