@@ -107,7 +107,20 @@ _Insérer les captures des réponses HTTP 202, 200 et 400 et du résultat Maven.
 
 ## Q4 — Gestion des virements
 
-_À compléter : règles de montant et de solde, transitions autorisées, captures des tests nominaux et des rejets._
+`CreateTransfer` valide les données du virement dans l’agrégat. Le montant (`BigDecimal`) doit être strictement supérieur à `100 DH` et ne pas comporter de fraction de centime. Une méthode privée vérifie que le solde du compte source couvre le montant demandé. Elle retourne une réponse déterministe à partir de deux RIB fictifs : `1 000 DH` pour le compte se terminant par `10`, `100 DH` pour celui se terminant par `11` ; tout autre compte dispose d’un solde simulé nul. Le POC ne réserve et ne débite aucun solde. Le bénéficiaire est référencé par son identifiant, sans vérification d’existence dans ce module.
+
+`TransferCreated` initialise le virement à `PENDING`. Le seul changement permis est `PENDING → EXECUTED`, `PENDING → REJECTED` ou `PENDING → CANCELED`. Les trois états d’arrivée sont terminaux. Lors d’une modification, Axon reconstruit l’état à partir des événements passés ; l’agrégat émet `TransferStatusChanged` seulement si la transition est valide. La projection `transfer-projection` applique ces deux événements au modèle de lecture H2, interrogé par les requêtes GET.
+
+| Scénario | Résultat observé |
+|---|---|
+| `100,01 DH` avec un solde de `1 000 DH` | HTTP `202` ; le GET affiche `PENDING`. |
+| Exactement `100 DH` | HTTP `400`. |
+| `100,01 DH` avec un solde de `100 DH` | HTTP `422` : solde simulé insuffisant. |
+| `PENDING → EXECUTED` | HTTP `202` ; le GET affiche `EXECUTED`. |
+| `EXECUTED → CANCELED` | HTTP `409` ; le GET confirme que l’état reste `EXECUTED`. |
+| Tests unitaires Axon | 13 réussis, dont le montant exactement égal au solde, les trois transitions permises et les rejets après reconstruction d’un état terminal. |
+
+_Insérer les captures des lectures `PENDING` et `EXECUTED`, des rejets HTTP et du résultat Maven._
 
 ## Q5 — Assistant conversationnel MCP
 
