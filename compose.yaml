@@ -1,0 +1,13 @@
+services:
+  axonserver:
+    image: axoniq/axonserver:4.6.2
+    ports:
+      - "127.0.0.1:8024:8024"
+      - "127.0.0.1:8124:8124"
+    volumes:
+      - axon-data:/data
+      - axon-events:/eventdata
+
+volumes:
+  axon-data:
+  axon-events:
