@@ -2,6 +2,10 @@ server:
   port: 8082
 
 spring:
+  ai:
+    mcp:
+      server:
+        name: transfer-mcp
   application:
     name: transfer-service
   datasource:

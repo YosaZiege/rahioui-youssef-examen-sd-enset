@@ -124,7 +124,11 @@ _Insérer les captures des lectures `PENDING` et `EXECUTED`, des rejets HTTP et 
 
 ## Q5 — Assistant conversationnel MCP
 
-_À compléter : outils disponibles, lecture des projections, traces de découverte et d’invocation, résultat d’une conversation._
+Chaque service métier expose un serveur MCP Spring AI via HTTP/SSE sur son port interne. `getBeneficiary(id)` renvoie l’identité du bénéficiaire sans son RIB ; `getTransferStatus(id)` renvoie uniquement l’identifiant et l’état du virement. Les outils lisent les projections H2 et n’envoient aucune commande.
+
+Le script `scripts/check-mcp.py` initialise une session MCP puis exécute `tools/list` et `tools/call`. Les appels ont retourné le bénéficiaire de test sans RIB et le statut `EXECUTED` du virement de test.
+
+_Insérer la capture des appels MCP. Compléter avec le test conversationnel du chatbot._
 
 ## Q6 — Services techniques
 

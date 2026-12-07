@@ -77,3 +77,12 @@ curl -i http://localhost:8080/api/transfers
 curl -i http://localhost:8080/api/beneficiaries -H 'Content-Type: application/json' \
   -d '{"lastName":"Test","firstName":"Gateway","rib":"12345","personType":"PHYSIQUE"}'
 ```
+
+## Tests MCP (Q5)
+
+```bash
+beneficiary=$(curl -fsS http://localhost:8081/api/beneficiaries | jq -er '.[0].id')
+transfer=$(curl -fsS http://localhost:8082/api/transfers | jq -er 'first(.[] | select(.status == "EXECUTED")) | .id')
+python3 scripts/check-mcp.py http://localhost:8081 getBeneficiary "$beneficiary"
+python3 scripts/check-mcp.py http://localhost:8082 getTransferStatus "$transfer"
+```

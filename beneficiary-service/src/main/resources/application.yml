@@ -2,6 +2,10 @@ server:
   port: 8081
 
 spring:
+  ai:
+    mcp:
+      server:
+        name: beneficiary-mcp
   application:
     name: beneficiary-service
   datasource:
