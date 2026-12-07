@@ -300,7 +300,11 @@ _Insérer une capture de la page avec le virement exécuté et la réponse de l�
 
 ## Q8 — DevOps
 
-_À compléter : Dockerfiles, exécution Compose, étapes d’intégration et de déploiement, résultats du pipeline._
+Maven compile et teste les services Java ; Vite compile l’interface React. Les Dockerfiles emballent les JAR et le dossier `dist`. Docker Compose démarre Axon Server, les six services Spring et Nginx. La configuration attend qu’Axon et les services nécessaires répondent avant de démarrer les composants qui en dépendent. En mode conteneur, Nginx relaie `/api/` vers Gateway. Les données Axon et les projections H2 sont conservées dans des volumes distincts.
+
+Une instance Compose démarrée avec des volumes neufs a été vérifiée dans Chromium sur le port `8088` : création d’un bénéficiaire, passage du virement de `PENDING` à `EXECUTED` et lecture de cet état par le chatbot MCP.
+
+_Insérer la capture de `docker compose ps`. Compléter avec le résultat du pipeline GitHub Actions._
 
 ## Q9 — Proposition de sécurité
 

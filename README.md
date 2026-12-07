@@ -125,3 +125,14 @@ npm --prefix frontend run dev
 curl -fsS http://localhost:5173/api/beneficiaries | jq
 npm --prefix frontend run build
 ```
+
+## Docker Compose (Q8)
+
+```bash
+mvn -B -ntp verify
+npm --prefix frontend ci
+npm --prefix frontend run build
+docker compose up -d --build --wait --wait-timeout 140
+docker compose ps
+curl -fsS http://localhost:8088/api/beneficiaries | jq
+```

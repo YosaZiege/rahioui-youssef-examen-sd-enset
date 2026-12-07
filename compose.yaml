@@ -1,13 +1,118 @@
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 24
+
 services:
   axonserver:
     image: axoniq/axonserver:4.6.2
     ports:
-      - "127.0.0.1:8024:8024"
-      - "127.0.0.1:8124:8124"
+      - "127.0.0.1:${AXON_HTTP_PORT:-8024}:8024"
+      - "127.0.0.1:${AXON_GRPC_PORT:-8124}:8124"
     volumes:
       - axon-data:/data
       - axon-events:/eventdata
 
+  axon-ready:
+    image: eclipse-temurin:17-jre-alpine
+    depends_on: [axonserver]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for i in $$(seq 1 40); do
+          wget -qO /dev/null -T 2 http://axonserver:8024/actuator/health && exit 0
+          sleep 2
+        done
+        exit 1
+
+  discovery-service:
+    build:
+      context: .
+      args: { MODULE: discovery-service }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8761/eureka/apps"]
+
+  config-service:
+    build:
+      context: .
+      args: { MODULE: config-service }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8888/gateway-service/default"]
+
+  beneficiary-service:
+    build:
+      context: .
+      args: { MODULE: beneficiary-service }
+    environment:
+      AXON_SERVER: axonserver:8124
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    volumes:
+      - beneficiary-data:/app/data
+    depends_on:
+      axon-ready: { condition: service_completed_successfully }
+      discovery-service: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8081/api/beneficiaries"]
+
+  transfer-service:
+    build:
+      context: .
+      args: { MODULE: transfer-service }
+    environment:
+      AXON_SERVER: axonserver:8124
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    volumes:
+      - transfer-data:/app/data
+    depends_on:
+      axon-ready: { condition: service_completed_successfully }
+      discovery-service: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8082/api/transfers"]
+
+  chat-bot-service:
+    build:
+      context: .
+      args: { MODULE: chat-bot-service }
+    environment:
+      BENEFICIARY_MCP_URL: http://beneficiary-service:8081
+      TRANSFER_MCP_URL: http://transfer-service:8082
+      EUREKA_URL: http://discovery-service:8761/eureka/
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-none}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      beneficiary-service: { condition: service_healthy }
+      transfer-service: { condition: service_healthy }
+
+  gateway-service:
+    build:
+      context: .
+      args: { MODULE: gateway-service }
+    environment:
+      CONFIG_SERVER_URL: http://config-service:8888
+      EUREKA_URL: http://discovery-service:8761/eureka/
+    depends_on:
+      config-service: { condition: service_healthy }
+      discovery-service: { condition: service_healthy }
+      beneficiary-service: { condition: service_healthy }
+      transfer-service: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/beneficiaries"]
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8088}:80"
+    depends_on:
+      gateway-service: { condition: service_healthy }
+      chat-bot-service: { condition: service_started }
+
 volumes:
+  beneficiary-data:
+  transfer-data:
   axon-data:
   axon-events:
